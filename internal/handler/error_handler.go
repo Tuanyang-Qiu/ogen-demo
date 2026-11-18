@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -16,6 +17,9 @@ import (
 func NewErrorHandler(logger *slog.Logger) ogen.ErrorHandler {
 	return func(ctx context.Context, w http.ResponseWriter, r *http.Request, err error) {
 		code := ogenerrors.ErrorCode(err)
+		if errors.Is(err, ErrInsufficientPermission) {
+			code = http.StatusForbidden
+		}
 		message := err.Error()
 		// A 4xx is the caller's mistake: tell them what to fix.
 		// A 5xx is ours: log the real error, return only the status text,
