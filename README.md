@@ -54,14 +54,15 @@ Start the server on port 8080:
 go run ./cmd/server
 ```
 
-Try it:
+Try it. Every endpoint except `/healthz` needs a token. The demo tokens are `reader`
+(read only) and `writer` (read and write); see `internal/auth/auth.go`:
 
 ```powershell
-Invoke-RestMethod http://localhost:8080/v1/products
+Invoke-RestMethod http://localhost:8080/v1/products -Headers @{ Authorization = 'Bearer reader' }
 ```
 
 ```powershell
-Invoke-RestMethod -Method Patch -Uri http://localhost:8080/v1/products/1 -ContentType 'application/json' -Body '{"price":4.5}'
+Invoke-RestMethod -Method Patch -Uri http://localhost:8080/v1/products/1 -ContentType 'application/json' -Body '{"price":4.5}' -Headers @{ Authorization = 'Bearer writer' }
 ```
 
 The data lives in memory, so restarting the server resets it.
@@ -146,3 +147,29 @@ Uses a flat layout (`generate.go` at the root, code in `internal/oas`); Lesson 2
 - **Step 5** (no commit, experiment) - `ignore_not_implemented: ["all"]` hides what
   ogen cannot generate: an XML-only `PUT` answers 405, and an `openIdConnect`
   endpoint is served without login.
+
+### Lesson 5 - Security (done)
+
+- **Step 1-2** `43c233c` - nothing protects the endpoints: declare a `jwtAuth` bearer
+  scheme in the spec with one scope per operation (`security: []` for `/healthz`).
+  ogen then generates a `SecurityHandler` interface and a scope list per operation, and
+  the build breaks until `NewServer` gets one. The first `SecurityHandler` allows
+  everything: ogen only checks that an `Authorization: Bearer` header exists, and
+  without it answers 401 without calling our code.
+- **Step 3** `18705b6` - ogen hands our code the spec's scopes (`t.Roles`) but never
+  compares them: check them in `HandleJwtAuth` with the demo tokens `reader` and
+  `writer`. Trap: ogen turns every security error into 401, so a missing scope must be
+  mapped to 403 with `errors.Is` in the error handler.
+- **Step 4** (no commit, experiment) - two scopes in one requirement
+  (`[read, fullaccess]`, as BidOne writes it): OpenAPI means "all of them", BidOne
+  means "any one of them". ogen only copies the list and `hasAnyScope` decides;
+  switching it to "all" locks everyone out of the endpoint.
+- **Step 5** (no commit, experiment) - in what order does ogen check a request? Router,
+  security, path parameters, body, handler. So 401 comes before 400, a caller without
+  permission gets 403 even for an id that does not exist, and a refused request never
+  reaches the handler.
+- **Step 6** `0722cd6` - "who is calling" and "what may they do" were mixed in one
+  function: move "who" into an `auth` middleware outside ogen (as BidOne's
+  `DefaultMiddleware` does) and let `SecurityHandler` only read the context. Same
+  answers as Step 3. Trap: a request with the gateway header but no `Authorization`
+  header is still 401, because ogen never calls our code without a Bearer header.
