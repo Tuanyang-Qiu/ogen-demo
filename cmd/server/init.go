@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/tuanyang-qiu/ogen-demo/internal/auth"
 	"github.com/tuanyang-qiu/ogen-demo/internal/handler"
 	"github.com/tuanyang-qiu/ogen-demo/internal/handler/ogen"
 	productRepo "github.com/tuanyang-qiu/ogen-demo/internal/repo/product"
@@ -28,5 +29,5 @@ func AssemblyAppComponents(logger *slog.Logger) (*ComponentGroup, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to create ogen server: %w", err)
 	}
-	return &ComponentGroup{handler: ogenServer}, nil
+	return &ComponentGroup{handler: auth.Middleware(logger, ogenServer)}, nil
 }
