@@ -14,7 +14,7 @@ func (h *Handler) GetProduct(ctx context.Context, params ogen.GetProductParams) 
 	p, err := h.svc.Get(ctx, params.ID)
 	if err != nil {
 		if errors.Is(err, productSvc.ErrProductNotFound) {
-			return &ogen.Error{Message: err.Error()}, nil
+			return &ogen.GetProductNotFound{Message: err.Error()}, nil
 		}
 
 		return nil, err

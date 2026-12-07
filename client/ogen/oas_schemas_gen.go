@@ -31,7 +31,17 @@ func (s *Error) SetMessage(val string) {
 	s.Message = val
 }
 
-func (*Error) getProductRes() {}
+type GetProductForbidden Error
+
+func (*GetProductForbidden) getProductRes() {}
+
+type GetProductNotFound Error
+
+func (*GetProductNotFound) getProductRes() {}
+
+type GetProductUnauthorized Error
+
+func (*GetProductUnauthorized) getProductRes() {}
 
 type JwtAuth struct {
 	Token string
