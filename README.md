@@ -48,6 +48,12 @@ Regenerate the ogen code after changing `api/openapi.yaml`:
 make ogen
 ```
 
+`make ogen` only regenerates the server. Regenerate the client in `client/ogen` too:
+
+```powershell
+make ogen-client
+```
+
 Start the server on port 8080:
 
 ```powershell
@@ -173,3 +179,38 @@ Uses a flat layout (`generate.go` at the root, code in `internal/oas`); Lesson 2
   `DefaultMiddleware` does) and let `SecurityHandler` only read the context. Same
   answers as Step 3. Trap: a request with the gateway header but no `Authorization`
   header is still 401, because ogen never calls our code without a Bearer header.
+
+### Lesson 6 - Client (done)
+
+Steps 2, 3 and 5 live in the consumer, the sibling folder `../api-agg-catalog`, which
+is not committed.
+
+- **Step 1** `6acaff6` - another service can only call us with hand-written HTTP code:
+  generate a client from the same spec into `client/ogen` (not `internal/`, so other
+  modules can import it), with the client-only `config.yaml` copied from `api-orders`,
+  and add `make ogen-client`. `NewClient` needs a `SecuritySource` that supplies the
+  token. Trap: `make ogen` does not regenerate the client.
+- **Step 2** (no commit, consumer) - use the client from another module: `replace`
+  points `go.mod` at `../ogen-demo`, and a small "fat client" wraps
+  `ogen.ProductInvoker` behind our own `GetProductName`. A declared status (404) comes
+  back as a typed value with `err == nil`; an undeclared one (400, 401) comes back as a
+  Go error, `unexpected status code: 401`.
+- **Step 3** (no commit, consumer) - that error hides the reason the server gave: read
+  the status and the body's `message` with `errors.As` and
+  `*validate.UnexpectedStatusCodeError`, as `api-exp-products-admin` does. The client
+  checks only the request body: an empty `name` is stopped before it is sent, but
+  `id=0` still reaches the server and gets 400.
+- **Step 4** `166b0b7` - declare 401 and 403 on `getProduct`: three statuses now share
+  `Error`, so the 404 type becomes `GetProductNotFound` and both the server and the
+  consumer stop compiling. Trap: the compiler catches the renamed type but not the new
+  ones; a declared 401 is now a typed value that falls into `default` until it gets
+  its own `case`.
+- **Step 5** (no commit, consumer) - test the fat client without a running server: a
+  hand-written stub that embeds `ogen.ProductInvoker`, `httptest` under the real client
+  (checks the `Authorization` header and an undeclared 400), and a mockery mock. Traps:
+  mockery skips ogen's generated files unless `include-auto-generated: true`, and
+  `testify/mock` needs another `go mod tidy`.
+- **Step 6** (no commit, explanation only) - `replace` reads the producer folder as it
+  is now, uncommitted changes included. BidOne consumers pin a tagged version instead
+  (`api-agg-orders` on `api-orders v0.53.0`, `api-agg-products` on `v0.49.0`) and keep
+  the `replace` line commented out for local work; upgrading is a commit of its own.
